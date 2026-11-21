@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Hop Mania Pro Max</title>
+  <style>
+    :root {
+      --ink: #112b2d;
+      --asphalt: #183438;
+      --paper: #fff6df;
+      --orange: #ff9149;
+      --mint: #a4eac6;
+      --line: #426165;
+      --sans: "Segoe UI", Arial, sans-serif;
+      --display: "Arial Black", "Segoe UI Black", Impact, sans-serif;
+      --mono: Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; overflow: hidden; background: var(--asphalt); color: var(--paper); font-family: var(--sans); }
+    #game { display: block; width: 100vw; height: 100vh; }
+    button { color: inherit; font: inherit; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #fff5ba; outline-offset: 3px; }
+    .hidden, [hidden] { display: none !important; }
+    #hud {
+      position: fixed; inset: 0 0 auto; padding: 18px 22px 0; pointer-events: none;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    }
+    .scorebox, .power, .biome, #missions, #toast {
+      background: rgba(17,43,45,.96); border: 1px solid #426165;
+      box-shadow: 0 2px 0 #0e232747;
+    }
+    .scorebox {
+      position: relative; min-width: 116px; padding: 10px 17px 11px; border-radius: 7px;
+      border-top: 4px solid var(--orange);
+    }
+    .tag, .key, .status, #best, .biome, #missions, .picker-label, .eyebrow,
+    .section-label, .keyhint, .stats span, footer {
+      font-family: var(--mono); font-variant-numeric: tabular-nums;
+    }
+    .tag { color: #cce5da; font-size: 10px; font-weight: 700; letter-spacing: 1.3px; }
+    #score {
+      font: italic 900 clamp(37px, 4.6vw, 56px)/1 var(--display); letter-spacing: -3px;
+      font-variant-numeric: tabular-nums; margin: 4px 4px 5px 0;
+    }
+    #best { font-size: 11px; color: var(--mint); }
+    .right { display: grid; justify-items: end; gap: 8px; }
+    .biome {
+      border-radius: 4px; padding: 5px 10px; color: var(--paper);
+      font-size: 11px; font-weight: bold; letter-spacing: 1px;
+    }
+    .powers { display: flex; gap: 5px; }
+    .power {
+      position: relative; width: 126px; padding: 9px 9px 8px; border-radius: 6px;
+      border-bottom: 2px solid #658280; text-align: left;
+    }
+    .power strong { display: inline; font-weight: 750; font-size: 12px; }
+    .key, kbd {
+      display: inline-block; padding: 2px 4px; border: 1px solid #819793; border-radius: 3px;
+      background: #294747; color: var(--paper); font: bold 9px/1.15 var(--mono); vertical-align: 1px;
+    }
+    .status { display: block; margin-top: 6px; color: var(--mint); font-size: 10px; white-space: nowrap; }
+    #missions { border-radius: 4px; padding: 4px 8px; color: #d2e5d9; font-size: 10px; }
+    #missions:empty, #warning:empty, #toast:empty { display: none; }
+    #warning, #toast {
+      position: fixed; left: 50%; transform: translateX(-50%); pointer-events: none;
+      text-align: center; max-width: min(620px, 92vw); width: max-content;
+    }
+    #warning {
+      bottom: clamp(96px, 15vh, 148px); padding: 11px 19px 12px; color: #2c2521;
+      background: #ffac5c; border: 2px solid #342b25; border-radius: 6px;
+      box-shadow: 0 4px 0 #342b25, 0 8px 24px #142c2d4a;
+      font: 800 clamp(14px, 1.6vw, 20px)/1.22 var(--sans);
+    }
+    #warning::before { content: '⚠'; margin-right: .5em; }
+    #toast {
+      bottom: 65px; padding: 8px 15px; border-radius: 7px;
+      font-size: 13px; font-weight: 650; color: #f9efd9;
+    }
+    footer {
+      position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between;
+      align-items: center; gap: 12px; padding: 10px 20px; border-top: 1px solid #54706b;
+      background: #10282bf5; color: #d4e4da; font-size: 11px;
+    }
+    .controls, .utilities { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .controls span { white-space: nowrap; }
+    footer button {
+      padding: 5px 7px; border: 0; background: transparent; color: #ffe0b6;
+      border-radius: 4px; font: bold 10px/1.2 var(--mono); letter-spacing: .35px;
+    }
+    footer button:hover { background: #315052; }
+    #overlay {
+      position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+      background: linear-gradient(110deg, #10282c94, #10282c42);
+      backdrop-filter: blur(2px); overflow: auto;
+    }
+    body:has(#overlay:not(.hidden)) #hud,
+    body:has(#overlay:not(.hidden)) footer { visibility: hidden; }
+    .panel {
+      position: relative; isolation: isolate; overflow: auto;
+      width: min(650px, 100%); max-height: calc(100dvh - 32px);
+      padding: clamp(23px, 4.2vh, 37px) clamp(22px, 4.1vw, 48px) clamp(20px, 3.8vh, 31px);
+      border: 2px solid #172d2c; border-radius: 13px;
+      background-color: var(--paper);
+      background-image: radial-gradient(#456a4612 .8px, transparent .8px);
+      background-size: 7px 7px;
+      box-shadow: 0 6px 0 #192d2d, 0 24px 65px #0b242a70; color: var(--ink);
+      text-align: left; scrollbar-width: thin;
+    }
+    .panel::before {
+      content: ''; position: absolute; inset: 0 0 auto; height: 7px;
+      background: repeating-linear-gradient(126deg, var(--ink) 0 9px, var(--orange) 9px 20px);
+    }
+    .eyebrow, .section-label, .picker-label {
+      font-size: 11px; font-weight: 700; line-height: 1.4; letter-spacing: 1.4px; text-transform: uppercase;
+    }
+    .eyebrow { color: #47615a; margin: 0 0 8px; }
+    h1, .menu-title {
+      margin: 6px 0 8px; font: italic 900 clamp(36px, 6.8vw, 70px)/.96 var(--display);
+      letter-spacing: -.08em; color: #163334; overflow-wrap: anywhere;
+    }
+    .menu-header { margin-bottom: 15px; }
+    .pro {
+      display: inline-block; padding: 3px 8px; border-radius: 2px; background: #183537;
+      color: #ffb577; font: italic 800 12px/1.1 var(--display); letter-spacing: 1.7px;
+    }
+    .desc { max-width: 56ch; margin: 12px 0 16px; color: #3b524d; font-size: 15px; line-height: 1.5; }
+    .picker-label, .section-label { display: block; margin: 18px 0 6px; color: #33534d; }
+    .roster {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+      gap: 6px; margin: 6px 0 18px;
+    }
+    .animal {
+      position: relative; min-width: 0; padding: 5px 2px 7px; border: 1.5px solid #98a997;
+      border-radius: 7px; background: #ecedd9; color: #29473d; display: grid; place-items: center;
+      font-size: 12px; font-weight: 750; box-shadow: 0 2px 0 #98a997;
+      transition: transform .13s, background .13s, border-color .13s;
+    }
+    .animal:hover { background: #fff0c5; transform: translateY(-2px); }
+    .animal[aria-pressed=true], .animal.selected {
+      background: #ffcf94; border-color: #4a3c2e; color: #302f26; box-shadow: 0 3px 0 #544535;
+    }
+    .animal[aria-pressed=true]::after, .animal.selected::after {
+      content: '✓'; position: absolute; top: 4px; right: 4px; width: 14px; height: 14px;
+      border-radius: 50%; background: #263e36; color: #ffe9c6; font: bold 10px/14px var(--sans);
+    }
+    .portrait { display: block; width: min(100%, 88px); height: auto; aspect-ratio: 4 / 3; }
+    .panel button:focus-visible { outline: 3px solid #097675; outline-offset: 3px; }
+    .play, .secondary {
+      min-height: 45px; border: 2px solid var(--ink); border-radius: 7px;
+      font: 850 17px/1.18 var(--sans); transition: transform .12s, box-shadow .12s;
+    }
+    .play {
+      width: 100%; padding: 13px 20px; color: var(--ink); background: var(--orange);
+      box-shadow: 0 4px 0 var(--ink);
+    }
+    .play:hover { background: #ffa35a; transform: translateY(-1px); box-shadow: 0 5px 0 var(--ink); }
+    .play:active, .secondary:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+    .secondary {
+      padding: 10px 15px; border-color: #51665c; background: #f7efd8; color: var(--ink);
+      box-shadow: 0 3px 0 #51665c; font-size: 14px;
+    }
+    .secondary:hover { background: #e5e8ce; }
+    .actions { display: flex; gap: 8px; align-items: stretch; }
+    .actions .play { flex: 1; }
+    .small, .keyhint { margin-top: 16px; color: #52675e; font-size: 12px; line-height: 1.5; }
+    .stats {
+      display: flex; gap: 26px; padding: 12px 0; margin: 16px 0;
+      border-block: 1px dashed #9ba990;
+    }
+    .stats strong { display: block; color: var(--ink); font: italic 900 32px/1.05 var(--display); }
+    .stats span { font-size: 10px; font-weight: 700; color: #536554; letter-spacing: .8px; }
+    @media (max-width: 680px) {
+      #hud { padding: 8px; gap: 4px; }
+      .scorebox { min-width: 70px; padding: 6px; }
+      .right { gap: 3px; }
+      .powers { gap: 3px; }
+      .power { width: auto; padding: 5px; }
+      .power strong { font-size: 10px; }
+      .key { font-size: 8px; padding: 1px 2px; }
+      .status, #missions { font-size: 9px; }
+      footer { padding: 6px 8px; }
+      .controls { gap: 5px; font-size: 9px; }
+      .controls .aux { display: none; }
+      .utilities { gap: 2px; }
+      footer button { font-size: 9px; }
+      #warning { bottom: 103px; }
+      #toast { bottom: 44px; }
+    }
+    @media (max-height: 590px) {
+      #overlay { padding: 6px; }
+      .panel { max-height: calc(100dvh - 12px); padding: 18px 26px; }
+      h1, .menu-title { font-size: 38px; }
+      .portrait { width: 52px; }
+      .roster { margin-bottom: 10px; }
+      .desc, .picker-label { margin-block: 7px; }
+      .small, .keyhint { margin-top: 9px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="Hop Mania Pro Max road crossing game"></canvas>
+  <div id="hud">
+    <div class="scorebox">
+      <div class="tag">CROSSINGS</div>
+      <div id="score">000</div>
+      <div id="best">BEST 000</div>
+    </div>
+    <div class="right">
+      <div class="biome" id="biome">MEADOW</div>
+      <div class="powers">
+        <div class="power"><span class="key" id="swim-key">E</span> <strong>SWIM</strong><span id="swim" class="status">Reach row 8</span></div>
+        <div class="power"><span class="key">SHIFT</span> <strong>SPRINT</strong><span id="sprint" class="status">Reach row 15</span></div>
+        <div class="power"><span class="key">SPACE</span> <strong>SWING</strong><span id="swing" class="status">Reach row 35</span></div>
+      </div>
+      <div id="missions"></div>
+    </div>
+  </div>
+  <div id="warning" role="status"></div>
+  <div id="toast" class="hidden"></div>
+  <footer>
+    <div class="controls">
+      <span><kbd>W</kbd> / <kbd>↑</kbd> Forward &nbsp; <kbd>S</kbd> / <kbd>↓</kbd> Back</span>
+      <span class="aux"><kbd>E</kbd> Swim</span>
+      <span class="aux"><kbd>Shift</kbd> Sprint</span>
+      <span class="aux"><kbd>Space</kbd> Swing</span>
+    </div>
+    <div class="utilities">
+      <button type="button" id="sound">SOUND OFF</button>
+      <button type="button" id="pause">PAUSE [P]</button>
+      <button type="button" id="full">FULLSCREEN [F]</button>
+    </div>
+  </footer>
+  <div id="overlay">
+    <section class="panel" id="panel" aria-label="Hop Mania game menu"></section>
+  </div>
+  <script src="engine.js"></script>
+  <script src="art.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

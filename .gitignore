@@ -1,0 +1,5 @@
+/source-browser/Hop Mania Pro Max.html
+__pycache__/
+*.zip.tmp
+/legacy/windows-prototype/release/
+*.exe
