@@ -70,6 +70,19 @@ assert(!rider.dead);
 assert.equal(rider.row, 2);
 assert.equal(rider.x, launchX);
 
+// A rider keeps the same offset from a specific moving trunk, even as its
+// speed changes. The adjacent channel carries the rider the other way.
+const drift = new World(81);
+const channel = drift.lane(9);
+drift.row = drift.visualRow = channel.row;
+const trunk = drift.objects(channel).find(log => log.x > 1 && log.x < 7);
+drift.x = drift.visualX = trunk.x + trunk.length / 2;
+drift.checkHazards();
+advance(drift, .6);
+const movedTrunk = drift.objects(channel).find(log => log.slot === trunk.slot);
+assert(Math.abs(drift.x - movedTrunk.x - trunk.length / 2) < 1e-9);
+assert.equal(drift.lane(10).dir, -channel.dir);
+
 const world = new World(42);
 assert.equal(world.move(0, 1), true);
 advance(world, .22);
@@ -108,19 +121,35 @@ for (let seed = 0; seed < 20; seed++) {
       }
     }
   }
-  const deck = [6, 15, 24, 33].map(row => {
-    assert.equal(w.lane(row - 1).kind, 'grass');
+  const deck = [6, 15, 21, 29].map(row => {
     return w.lane(row).event;
   });
   assert.equal(new Set(deck).size, 4);
 }
-assert(roadCount / 3600 < .34);
-assert(grassCount / 3600 > .50);
+assert(roadCount / 3600 > .32);
+assert(grassCount / 3600 < .25);
+const reference = new World(14);
+const retry = new World(77);
+for (let r = 0; r < 53; r++) assert.deepEqual(reference.lane(r), retry.lane(r));
+assert.notDeepEqual(reference.lane(54), retry.lane(54));
+for (const [start, width] of [[3,5], [18,6], [35,7]]) {
+  const lanes = Array.from({length:width}, (_,i) => reference.lane(start+i));
+  assert(lanes.every((lane,i) => lane.kind === 'road' && lane.roadBand.index === i));
+  assert.equal(new Set(lanes.map(lane => lane.speed)).size, width);
+  assert.equal(new Set(lanes.map(lane => lane.dir)).size, 2);
+}
+const trafficLane = reference.lane(3);
+const gains = trafficLane.objects.map(car => reference.objectTravel(trafficLane,car,1)-reference.objectTravel(trafficLane,car,0));
+assert(Math.max(...gains)-Math.min(...gains) > .05);
+const car = trafficLane.objects[0];
+assert(Math.abs(reference.objectTravel(trafficLane,car,2)-reference.objectTravel(trafficLane,car,1)-gains[0]) > .01);
+
 
 const events = {};
-for (const row of [6, 15, 24, 33]) events[world.lane(row).event] = world.lane(row);
+for (const row of [6, 15, 21, 29]) events[world.lane(row).event] = world.lane(row);
 const rocket = events.rocket;
 assert.equal(world.objects(rocket).length, 0);
+world.lane(rocket.row - 1).kind = 'grass';
 approach(world, rocket);
 advance(world, .7);
 assert.equal(world.laneCue(rocket).kind, 'rocket');
@@ -246,12 +275,14 @@ for (const seed of [0, 42, 219, 531]) {
     assert.equal(band.start, row);
     assert.equal(course.lane(row - 1).kind, 'grass');
     assert.equal(course.lane(row + band.width).kind, 'grass');
+    const speeds = new Set();
     let previousDirection;
     for (let index = 0; index < band.width; index++) {
       const channel = course.lane(row + index);
       assert.equal(channel.kind, 'river');
       assert.equal(channel.riverBand.index, index);
       assert.equal(channel.riverBand.start, row);
+      speeds.add(channel.speed);
       const platforms = course.objects(channel);
       assert(platforms.some(log => log.weak) && platforms.some(log => !log.weak),
         'each generated current offers visibly distinct weak and stable logs');
@@ -259,10 +290,11 @@ for (const seed of [0, 42, 219, 531]) {
       if (index > 0) assert.equal(course.direction(channel), -previousDirection);
       previousDirection = course.direction(channel);
     }
+    assert.equal(speeds.size, band.width);
   }
   assert.equal(bands[0].start, 9);
-  assert.equal(bands[0].width, 3);
-  const wider = bands.find(band => band.width > 3);
+  assert.equal(bands[0].width, 4);
+  const wider = bands.find(band => band.width > 4);
   assert(wider, 'later runs of river should be wider than the first');
 
   for (const band of bands) {
@@ -271,9 +303,23 @@ for (const seed of [0, 42, 219, 531]) {
       const crossing = new World(seed);
       crossing.time = departure;
       approach(crossing, crossing.lane(band.start));
-      for (let hop = 0; hop <= band.width && !crossing.dead; hop++) {
-        assert(crossing.move(0, 1));
-        advance(crossing, .22);
+      // Look one hop ahead. If the next trunk is out of reach, stay on the
+      // current one and let it carry us. All actual landings use World.update.
+      const bank = band.start + band.width;
+      while (!crossing.dead && crossing.row < bank && crossing.time < departure + 28) {
+        const target = crossing.lane(crossing.row + 1);
+        let ready = target.kind === 'grass';
+        if (!ready) {
+          const now = crossing.time;
+          crossing.time += .20;
+          ready = crossing.objects(target).some(log => !log.submerged &&
+            crossing.x > log.x + .16 && crossing.x < log.x + log.length - .16);
+          crossing.time = now;
+        }
+        if (ready) {
+          assert(crossing.move(0, 1));
+          advance(crossing, .20);
+        } else advance(crossing, .08);
       }
       crossed = !crossing.dead && crossing.row === band.start + band.width;
       if (crossed) {
@@ -282,7 +328,7 @@ for (const seed of [0, 42, 219, 531]) {
         assert.equal(crossing.swingCD, 0);
       }
     }
-    assert(crossed, `seed ${seed}, row ${band.start}: reachable using timed forward hops alone`);
+    assert(crossed, `seed ${seed}, row ${band.start}: reachable by waiting, riding and hopping without powers`);
   }
 }
 
@@ -355,4 +401,4 @@ assert(!sturdy.world.dead && !sturdy.at(2).weak && !sturdy.at(2).submerged,
 
 console.log('PASS: movement, cooldowns, retry locks, swimming, river drift, rocket warning/collision, continuous traffic reversal, swerves, trick-log reversal, safe web landing.');
 console.log('PASS: alternating channels, timed crossings, weak-log warning, sinking, swimming, resurfacing and stable logs.');
-console.log('Across 3,600 generated rows: ' + (roadCount / 36).toFixed(1) + '% road, ' + (grassCount / 36).toFixed(1) + '% meadow. All four encounters appear in every first deck.');
+console.log('Across 3,600 generated rows: ' + (roadCount / 36).toFixed(1) + '% road, ' + (grassCount / 36).toFixed(1) + '% meadow. All four prank encounters appear in the preset levels.');

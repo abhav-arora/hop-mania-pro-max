@@ -291,9 +291,9 @@ function updateHud() {
   setText('score', String(world.score).padStart(3, '0'));
   setText('best', 'Best ' + String(best).padStart(3, '0'));
   const lane = world.lane(world.row);
-  const band = lane.riverBand;
-  const channel = band ? ` · River ${band.index + 1}/${band.width} ${world.direction(lane) > 0 ? '→' : '←'}` : '';
-  setText('biome', HopArt.biomeName(world.row) + channel);
+  const band = lane.riverBand || lane.roadBand;
+  const channel = band ? ` · ${lane.riverBand ? 'River' : 'Road'} ${band.index + 1}/${band.width} ${world.direction(lane) > 0 ? '→' : '←'}` : '';
+  setText('biome', lane.stage + ' · ' + HopArt.biomeName(world.row) + channel);
   setText('swim', powerStatus(8, world.swim, world.swimCD));
   setText('sprint', powerStatus(15, world.sprint, world.sprintCD));
   setText('swing', powerStatus(35, Number(Boolean(world.swing)), world.swingCD));
@@ -350,8 +350,9 @@ function frame(now) {
     }
   } else if (mode === 'crash') {
     crashTime += dt;
+    if (world.crashKind !== 'water' && crashTime > .09) world.time += dt * .55;
     world.update(dt);
-    if (crashTime >= 1.2) showResults();
+    if (crashTime >= (world.crashKind === 'water' ? 1.2 : 1.48)) showResults();
   }
   HopArt.paint(canvas, world, animal, { mode, clock: sceneClock, crashTime, reducedMotion: reducedMotion.matches });
   if (now - lastHudUpdate >= 75) { updateHud(); lastHudUpdate = now; }

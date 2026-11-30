@@ -22,7 +22,11 @@ Wide rivers have several channels flowing in opposite directions. Ride a log
 until a log in the next channel lines up, then hop across. Alternating currents
 can carry you back toward the middle. Cracked logs start sinking about 2.4
 seconds after you board. Jump to another log or use Swim before they go under.
-Each run shuffles the trick lanes. Watch the signs and the traffic itself. To earn
+The first three levels always replay the same way: Market Mile, Switchback,
+and The Interchange. In multi-lane traffic, watch individual cars pick up speed
+or ease off. You can backtrack across a whole crossing to wait for a better gap.
+Endless begins at row 53, with fresh four- to eight-lane roads and rivers.
+Watch the signs and the traffic itself. To earn
 a close call, hop off a road just before a car reaches you and land safely.
 
 For future mods, use the source-browser folder in the GitHub repository or on

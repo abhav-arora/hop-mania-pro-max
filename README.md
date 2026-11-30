@@ -2,7 +2,11 @@
 
 A local, offline crossing game. Choose one of six animals, time your hops through prank traffic, and use logs to cross the river.
 
-**[Download the playable ZIP](downloads/hop-mania-pro-max-v1.1.0.zip)** using GitHub’s **Download raw file** button. Extract it and double-click **Hop Mania Pro Max.html**. The file contains the entire game and works offline in a desktop browser.
+**[Download the playable ZIP](downloads/hop-mania-pro-max-v1.2.0.zip)** using GitHub’s **Download raw file** button. Extract it and double-click **Hop Mania Pro Max.html**. The file contains the entire game and works offline in a desktop browser.
+
+## The course
+
+The opening three levels repeat on every retry. Market Mile opens with a five-lane road. Switchback follows with six lanes of traffic and six channels of water. The Interchange stretches both crossings to seven. From row 53, Endless generates new four- to eight-lane crossings for each run. Cars ease on and off the accelerator. Watch the next two lanes before committing and back up if the gap closes.
 
 ## Wide rivers
 
@@ -21,7 +25,7 @@ Watch which way each channel flows. Ride a log toward the middle, then hop onto 
 | Pause / resume | P or Esc | Start |
 | Fullscreen | F | Start |
 
-Powers reset after a wipeout. The game saves your personal best, animal, and sound preference in the browser. Each run shuffles the sonic cars, reversing traffic, swerving drivers and trick currents. The four biomes change every 25 crossings.
+Powers reset after a wipeout. The game saves your personal best, animal, and sound preference in the browser. Sonic cars, reversing traffic, swerving drivers and trick currents appear in both the preset and endless sections. The four biomes change every 25 crossings.
 
 ## Build from source
 

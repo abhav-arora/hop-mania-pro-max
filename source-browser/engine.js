@@ -2,6 +2,7 @@
   'use strict';
 
   const PERIOD = 48;
+  const MAX_CROSSING_WIDTH = 8;
   const WEAK_LOG_HOLD = 2.4;
   const WEAK_LOG_SUBMERSION = 3;
   const mod = (n, m) => ((n % m) + m) % m;
@@ -17,68 +18,63 @@
     };
   }
 
-  // Four shuffled encounters form a cycle. Everybody gets all four, but the
-  // first encounter and the two intervening approach lanes change on each run.
-  function encounter(seed, row) {
-    if (row < 6 || (row - 6) % 9 !== 0) return null;
-    const index = (row - 6) / 9;
-    const rand = random(seed + Math.floor(index / 4) * 3517);
-    const deck = ['rocket', 'reverse', 'weaver', 'log'];
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = Math.floor(rand() * (i + 1));
-      [deck[i], deck[j]] = [deck[j], deck[i]];
+  // Widths are in playable rows. The opening has fixed traffic phases as well
+  // as fixed geometry, so a player can learn the same crossing on a retry.
+  const LEVELS = [
+    {name: 'Level 1 / Market Mile', stretches: [
+      ['grass',3], ['road',5,3,'reverse'], ['grass',1], ['river',4],
+      ['grass',1], ['road',3,1,'rocket']]},
+    {name: 'Level 2 / Switchback', stretches: [
+      ['grass',1], ['road',6,3,'weaver'], ['grass',1], ['rail',1],
+      ['grass',1], ['river',6,2,'log'], ['grass',1]]},
+    {name: 'Level 3 / The Interchange', stretches: [
+      ['grass',1], ['road',7,3,'reverse'], ['grass',1], ['river',7],
+      ['grass',1], ['rail',1], ['grass',1]]}
+  ];
+  const OPENING_SEED = 36481;
+  const opening = [];
+  function appendStretch(rows, stage, kind, width, eventIndex, prank) {
+    const start = rows.length;
+    for (let index = 0; index < width; index++) {
+      rows.push({stage, start, width, index, kind, event: index === eventIndex ? prank : null});
     }
-    return deck[index % 4];
+  }
+  for (const level of LEVELS) {
+    for (const stretch of level.stretches) appendStretch(opening, level.name, ...stretch);
   }
 
-  function isRailway(row) {
-    return row > 18 && row % 13 === 0 && mod(row - 6, 9) !== 8 &&
-      (row - 6) % 9 !== 0;
-  }
-
-  // Keep a rest bank on each side. Skip the whole reach when one of its
-  // rows is already a railway; the original timetable and prank roads win.
-  function riverReach(seed, row) {
-    if (row < 7) return null;
-    const number = Math.floor((row - 7) / 36);
-    const width = number < 2 ? 3 + number : 6 - number % 2;
-    // Six rows need an earlier start to keep the meadow before the next prank.
-    const start = 9 + number * 36 - (width === 6 ? 1 : 0);
-    const index = row - start;
-    if (index < -1 || index > width) return null;
-    for (let bank = start - 1; bank <= start + width; bank++) {
-      if (isRailway(bank)) return null;
+  // Generate a whole crossing on demand. Reconstructing a distant row or
+  // revisiting a bank yields the same course for the lifetime of this run.
+  function extendCourse(rows, seed) {
+    const rand = random(seed + rows.length * 104729);
+    const kind = rand() < .5 ? 'road' : 'river';
+    const width = 4 + Math.floor(rand() * (MAX_CROSSING_WIDTH - 3));
+    const eventIndex = rand() < .65 ? 1 + Math.floor(rand() * (width - 1)) : -1;
+    const prank = kind === 'river' ? 'log' : ['reverse','rocket','weaver'][Math.floor(rand()*3)];
+    appendStretch(rows, 'Endless', kind, width, eventIndex, prank);
+    appendStretch(rows, 'Endless', 'grass', 1);
+    if (rand() < .23) {
+      appendStretch(rows, 'Endless', 'rail', 1);
+      appendStretch(rows, 'Endless', 'grass', 1);
     }
-    const flow = random(seed + start * 271);
-    return {start, width, index, initialDir: flow() < .5 ? 1 : -1,
-      speed: .78 + flow() * .22};
   }
 
-  function makeLane(seed, row) {
+  function makeLane(seed, row, stretch) {
     const rand = random(seed + 7919 * row);
-    const event = encounter(seed, row);
-    const slot = mod(row - 6, 9);
-    const reach = riverReach(seed, row);
-    const riverBand = reach && reach.index >= 0 && reach.index < reach.width ? reach : null;
-    let kind = 'grass';
-    if (event) kind = event === 'log' ? 'river' : 'road';
-    else if (isRailway(row)) kind = 'rail';
-    else if (reach) kind = riverBand ? 'river' : 'grass';
-    else if (row >= 3 && [2, 4, 6].includes(slot)) {
-      const roll = rand();
-      kind = roll < .48 ? 'road' : roll < .85 ? 'river' : 'grass';
-    }
-
+    const {kind, event, index, width, start, stage} = stretch;
+    const riverBand = kind === 'river' ? stretch : null;
+    const roadBand = kind === 'road' ? stretch : null;
+    const pattern = random(seed + 271 * start);
+    const baseDir = pattern() < .5 ? -1 : 1;
     let dir = rand() < .5 ? -1 : 1;
-    const slow = rand() < .48;
-    let speed = slow ? .95 + rand() * .42 : 1.8 + rand() * .85;
-    speed *= 1 + Math.min(row, 125) / 360;
-    if (kind === 'river') speed = .55 + rand() * .45;
-    if (riverBand) {
-      dir = riverBand.index % 2 ? -riverBand.initialDir : riverBand.initialDir;
-      speed = riverBand.speed;
-    }
-
+    if (riverBand) dir = index % 2 ? -baseDir : baseDir;
+    if (roadBand) dir = index < Math.ceil(width / 2) ? baseDir : -baseDir;
+    // Interleaving pace bands guarantees a mix even on a four-lane crossing.
+    // Within a band all values are continuous and individual drivers ease on/off.
+    const pace = mod(index + Math.floor(pattern() * 4), 4);
+    const speed = riverBand ? .61 + .31 * pace + rand() * .26 :
+      .95 + .67 * pace + rand() * .8 + Math.min(row, 100) * .004;
+    const alignment = rand() * (riverBand ? 2.8 : 9.6);
     const objects = [];
     if (kind === 'river' || (kind === 'road' && event !== 'rocket')) {
       // Sample one vehicle per slot: the spacing constraint applies across
@@ -88,24 +84,26 @@
       for (let i = 0; i < count; i++) {
         let type;
         if (kind === 'river') type = 'log';
-        else if (slow && event !== 'weaver') type = rand() < .58 ? 'truck' : 'van';
-        else type = rand() < .5 ? 'taxi' : 'car';
+        else {
+          const body = rand();
+          type = body < .16 ? 'truck' : body < .34 ? 'van' : body < .55 ? 'taxi' : 'car';
+        }
         let length = {truck: 2.45, van: 1.7, car: 1.18, taxi: 1.3}[type];
         if (type === 'log') length = 2.75 + rand() * .75;
         const object = {
-          x: -14 + i * slotWidth + rand() * (kind === 'river' ? 1 : 2.3),
+          x: -14 + alignment + i * slotWidth + rand() * (kind === 'river' ? 1 : 2.3),
           length, type, color: Math.floor(rand() * 5), phase: rand() * Math.PI * 2,
+          paceAmount: type === 'log' ? .14 + rand() * .17 : .42 + rand() * .47,
+          paceRate: .58 + rand() * .36,
           driver: event === 'weaver' ? 'weaver' : 'regular'
         };
         if (type === 'log') {
           object.slot = i;
           object.weak = mod(i + (riverBand ? riverBand.index + 2 : row), 3) === 0;
           if (riverBand) {
-            // Stagger individual trunks slightly, while preserving recurrent
-            // open windows near x=5 in *every* current for vertical-only play.
-            object.length += .65;
-            const jitter = Math.sin(object.phase) * .24;
-            object.x = 5 + (i - 3) * slotWidth + jitter - object.length / 2;
+            object.length += .45;
+            object.x = 5 + (i - 3) * slotWidth + alignment - 1.4
+              + Math.sin(object.phase) * .42 - object.length / 2;
           }
         }
         objects.push(object);
@@ -121,7 +119,7 @@
         trees.push(verge + (rand() - .5) * .4);
       }
     }
-    return {row, kind, dir, speed, event, riverBand, objects, trees,
+    return {row, kind, dir, speed, event, stage, roadBand, riverBand, objects, trees,
       boardings: new Map(), phase: rand() * 8, activated: null, flipped: null};
   }
 
@@ -144,6 +142,8 @@
 
     reset() {
       this.lanes.clear();
+      this.course = opening.slice();
+      this.riddenLog = null;
       this.time = this.row = this.score = this.visualRow = this.camera = 0;
       this.x = this.visualX = 5;
       this.facing = 1;
@@ -164,7 +164,10 @@
     }
 
     lane(row) {
-      if (!this.lanes.has(row)) this.lanes.set(row, makeLane(this.seed, row));
+      if (!this.lanes.has(row)) {
+        while (row >= this.course.length) extendCourse(this.course, this.seed);
+        this.lanes.set(row, makeLane(row < opening.length ? OPENING_SEED : this.seed, row, this.course[row]));
+      }
       return this.lanes.get(row);
     }
 
@@ -181,6 +184,13 @@
         }
       }
       return seconds * lane.speed * lane.dir;
+    }
+
+    objectTravel(lane, object, time = this.time) {
+      const travel = this.travel(lane, time);
+      if (!object.paceAmount) return travel;
+      // Modulate by distance so reversing traffic retraces a continuous path.
+      return travel + object.paceAmount * Math.sin(travel * object.paceRate + object.phase);
     }
 
     direction(lane) {
@@ -219,13 +229,13 @@
         return [{x: lane.dir === 1 ? -8 + t * 25 : 17 - t * 25,
           type: 'rocket', length: 1.7, color: 1, dir: lane.dir, rowOffset: 0, driver: 'regular'}];
       }
-      const offset = this.travel(lane);
+
       const dir = this.direction(lane);
       return lane.objects.map(o => {
         const wave = this.time * 2.6 + o.phase;
         const weaving = o.driver === 'weaver';
         return {...o, ...(o.type === 'log' ? this.logCondition(lane, o) : {}), dir,
-          x: mod(o.x + offset + (weaving ? .48 * Math.sin(wave) : 0) + 14, PERIOD) - 14,
+          x: mod(o.x + this.objectTravel(lane, o) + (weaving ? .48 * Math.sin(wave) : 0) + 14, PERIOD) - 14,
           rowOffset: weaving ? .23 * Math.sin(wave * 1.52) : 0};
       });
     }
@@ -273,7 +283,7 @@
       if (dx !== 0 || (dy !== 1 && dy !== -1)) return false;
       const toX = this.x;
       const toRow = this.row + dy;
-      if (toX < -.5 || toX > 10.5 || toRow < 0 || toRow < this.score - 6) return false;
+      if (toX < -.5 || toX > 10.5 || toRow < 0 || toRow < this.score - MAX_CROSSING_WIDTH - 1) return false;
       const lane = this.lane(toRow);
       if (lane.trees.includes(Math.round(toX))) return false;
       const duration = this.sprint > 0 ? .105 : .19;
@@ -378,8 +388,8 @@
       else if (this.hop) this.updateHop(dt);
       else {
         const lane = this.lane(this.row);
-        if (lane.kind === 'river' && !this.swimming) {
-          this.x += this.travel(lane) - this.travel(lane, previous);
+        if (lane.kind === 'river' && this.riddenLog) {
+          this.x += this.objectTravel(lane, this.riddenLog) - this.objectTravel(lane, this.riddenLog, previous);
         }
         this.visualX = this.x;
         this.visualRow = this.row;
@@ -472,9 +482,11 @@
       }
       const lane = this.lane(this.row);
       this.swimming = false;
+      this.riddenLog = null;
       if (lane.kind === 'river') {
         const platform = this.objects(lane).find(o =>
           this.x > o.x + .04 && this.x < o.x + o.length - .04);
+        if (platform && !platform.submerged) this.riddenLog = platform;
         if (platform && platform.weak && !platform.submerged) {
           const boarded = lane.boardings.get(platform.slot);
           if (boarded === undefined || this.time - boarded >= WEAK_LOG_HOLD + WEAK_LOG_SUBMERSION) {

@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parent
 SOURCE = ROOT / "source-browser"
 TITLE = "Hop Mania Pro Max.html"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def main():
